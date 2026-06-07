@@ -1,0 +1,587 @@
+from flask import Flask, render_template, request, jsonify, redirect, url_for
+import pymysql
+from datetime import datetime
+import json
+
+app = Flask(__name__)
+
+# 数据库配置
+DB_CONFIG = {
+    'host': 'localhost',
+    'port': 3306,
+    'user': 'root',
+    'password': '123456',
+    'database': 'class_schedule_db',
+    'charset': 'utf8mb4'
+}
+
+def get_db_connection():
+    """获取数据库连接"""
+    return pymysql.connect(**DB_CONFIG)
+
+@app.route('/')
+def index():
+    """首页"""
+    return render_template('index.html')
+
+@app.route('/classrooms')
+def classrooms():
+    """教室管理页面"""
+    return render_template('classroom.html')
+
+@app.route('/schedules')
+def schedules():
+    """课表展示页面"""
+    return render_template('schedule.html')
+
+@app.route('/teachers')
+def teachers():
+    """教师管理页面"""
+    return render_template('teacher.html')
+
+@app.route('/students')
+def students():
+    """学生管理页面"""
+    return render_template('student.html')
+
+@app.route('/courses')
+def courses():
+    """课程管理页面"""
+    return render_template('course.html')
+
+# 教室管理API
+@app.route('/api/classrooms', methods=['GET'])
+def get_classrooms():
+    """获取所有教室"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT * FROM classroom 
+            ORDER BY room_number
+        """)
+        classrooms = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'data': classrooms})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/classrooms', methods=['POST'])
+def add_classroom():
+    """添加教室"""
+    data = request.json
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        sql = """
+            INSERT INTO classroom (room_number, name, capacity, location, type, status)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """
+        cursor.execute(sql, (
+            data['room_number'],
+            data['name'],
+            data['capacity'],
+            data['location'],
+            data['type'],
+            data.get('status', 1)
+        ))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'message': '教室添加成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/classrooms/<int:classroom_id>', methods=['PUT'])
+def update_classroom(classroom_id):
+    """修改教室信息"""
+    data = request.json
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        sql = """
+            UPDATE classroom 
+            SET room_number=%s, name=%s, capacity=%s, location=%s, type=%s, status=%s
+            WHERE id=%s
+        """
+        cursor.execute(sql, (
+            data['room_number'],
+            data['name'],
+            data['capacity'],
+            data['location'],
+            data['type'],
+            data['status'],
+            classroom_id
+        ))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'message': '教室信息更新成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/classrooms/<int:classroom_id>', methods=['DELETE'])
+def delete_classroom(classroom_id):
+    """删除教室"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM classroom WHERE id=%s", (classroom_id,))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'message': '教室删除成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+# 教师管理API
+@app.route('/api/teachers', methods=['GET'])
+def get_teachers():
+    """获取所有教师"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT * FROM teacher 
+            ORDER BY teacher_no
+        """)
+        teachers = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'data': teachers})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/teachers', methods=['POST'])
+def add_teacher():
+    """添加教师"""
+    data = request.json
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        sql = """
+            INSERT INTO teacher (teacher_no, name, gender, title, department, phone, email, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """
+        cursor.execute(sql, (
+            data['teacher_no'],
+            data['name'],
+            data['gender'],
+            data['title'],
+            data['department'],
+            data['phone'],
+            data['email'],
+            data.get('status', 1)
+        ))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'message': '教师添加成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+# 学生管理API
+@app.route('/api/students', methods=['GET'])
+def get_students():
+    """获取所有学生"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT s.*, c.name as class_name FROM student s
+            LEFT JOIN class c ON s.class_id = c.id
+            ORDER BY s.student_no
+        """)
+        students = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'data': students})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/students', methods=['POST'])
+def add_student():
+    """添加学生"""
+    data = request.json
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        sql = """
+            INSERT INTO student (student_no, name, gender, class_id, phone, email, enrollment_year, status)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """
+        cursor.execute(sql, (
+            data['student_no'],
+            data['name'],
+            data['gender'],
+            data['class_id'],
+            data['phone'],
+            data['email'],
+            data['enrollment_year'],
+            data.get('status', 1)
+        ))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'message': '学生添加成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+# 班级管理API
+@app.route('/api/classes', methods=['GET'])
+def get_classes():
+    """获取所有班级"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT * FROM class 
+            ORDER BY class_no
+        """)
+        classes = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'data': classes})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/classes', methods=['POST'])
+def add_class():
+    """添加班级"""
+    data = request.json
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        sql = """
+            INSERT INTO class (class_no, name, grade, major, student_count)
+            VALUES (%s, %s, %s, %s, %s)
+        """
+        cursor.execute(sql, (
+            data['class_no'],
+            data['name'],
+            data['grade'],
+            data['major'],
+            data.get('student_count', 0)
+        ))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'message': '班级添加成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+# 课程管理API
+@app.route('/api/courses', methods=['GET'])
+def get_courses():
+    """获取所有课程"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT * FROM course 
+            ORDER BY course_no
+        """)
+        courses = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'data': courses})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/courses', methods=['POST'])
+def add_course():
+    """添加课程"""
+    data = request.json
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        sql = """
+            INSERT INTO course (course_no, name, credit, total_hours, theory_hours, practice_hours, description)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """
+        cursor.execute(sql, (
+            data['course_no'],
+            data['name'],
+            data['credit'],
+            data['total_hours'],
+            data['theory_hours'],
+            data['practice_hours'],
+            data['description']
+        ))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'message': '课程添加成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+# 排课管理API
+@app.route('/api/schedules', methods=['GET'])
+def get_schedules():
+    """获取所有排课信息"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT s.*, 
+                   c.name as course_name,
+                   t.name as teacher_name,
+                   cl.name as class_name,
+                   cr.name as classroom_name
+            FROM schedule s
+            LEFT JOIN course c ON s.course_id = c.id
+            LEFT JOIN teacher t ON s.teacher_id = t.id
+            LEFT JOIN class cl ON s.class_id = cl.id
+            LEFT JOIN classroom cr ON s.classroom_id = cr.id
+            ORDER BY s.week_day, s.section_start
+        """)
+        schedules = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'data': schedules})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/schedules/check_conflict', methods=['POST'])
+def check_schedule_conflict():
+    """检查排课冲突"""
+    data = request.json
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        
+        # 检查教室冲突
+        cursor.execute("""
+            SELECT s.*, c.name as course_name, t.name as teacher_name, cl.name as class_name
+            FROM schedule s
+            LEFT JOIN course c ON s.course_id = c.id
+            LEFT JOIN teacher t ON s.teacher_id = t.id
+            LEFT JOIN class cl ON s.class_id = cl.id
+            WHERE s.classroom_id = %s AND s.week_day = %s 
+            AND ((%s BETWEEN s.section_start AND s.section_end) OR (%s BETWEEN s.section_start AND s.section_end))
+            AND s.academic_year = %s AND s.semester = %s
+        """, (data['classroom_id'], data['week_day'], data['section_start'], data['section_end'], 
+              data['academic_year'], data['semester']))
+        
+        classroom_conflicts = cursor.fetchall()
+        
+        # 检查教师冲突
+        cursor.execute("""
+            SELECT s.*, c.name as course_name, cr.name as classroom_name, cl.name as class_name
+            FROM schedule s
+            LEFT JOIN course c ON s.course_id = c.id
+            LEFT JOIN classroom cr ON s.classroom_id = cr.id
+            LEFT JOIN class cl ON s.class_id = cl.id
+            WHERE s.teacher_id = %s AND s.week_day = %s 
+            AND ((%s BETWEEN s.section_start AND s.section_end) OR (%s BETWEEN s.section_start AND s.section_end))
+            AND s.academic_year = %s AND s.semester = %s
+        """, (data['teacher_id'], data['week_day'], data['section_start'], data['section_end'], 
+              data['academic_year'], data['semester']))
+        
+        teacher_conflicts = cursor.fetchall()
+        
+        # 检查班级冲突
+        cursor.execute("""
+            SELECT s.*, c.name as course_name, t.name as teacher_name, cr.name as classroom_name
+            FROM schedule s
+            LEFT JOIN course c ON s.course_id = c.id
+            LEFT JOIN teacher t ON s.teacher_id = t.id
+            LEFT JOIN classroom cr ON s.classroom_id = cr.id
+            WHERE s.class_id = %s AND s.week_day = %s 
+            AND ((%s BETWEEN s.section_start AND s.section_end) OR (%s BETWEEN s.section_start AND s.section_end))
+            AND s.academic_year = %s AND s.semester = %s
+        """, (data['class_id'], data['week_day'], data['section_start'], data['section_end'], 
+              data['academic_year'], data['semester']))
+        
+        class_conflicts = cursor.fetchall()
+        
+        cursor.close()
+        conn.close()
+        
+        conflicts = {
+            'classroom_conflicts': classroom_conflicts,
+            'teacher_conflicts': teacher_conflicts,
+            'class_conflicts': class_conflicts
+        }
+        
+        has_conflict = any(conflicts.values())
+        
+        return jsonify({
+            'success': True, 
+            'has_conflict': has_conflict,
+            'conflicts': conflicts
+        })
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/schedules', methods=['POST'])
+def add_schedule():
+    """添加排课"""
+    data = request.json
+    try:
+        # 先检查冲突
+        conflict_check = check_schedule_conflict()
+        if conflict_check.get_json()['has_conflict']:
+            return jsonify({
+                'success': False, 
+                'message': '存在时间冲突，请检查教室、教师或班级的时间安排',
+                'conflicts': conflict_check.get_json()['conflicts']
+            })
+        
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        sql = """
+            INSERT INTO schedule (course_id, teacher_id, class_id, classroom_id, 
+                                week_day, section_start, section_end, 
+                                week_start, week_end, semester, academic_year)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """
+        cursor.execute(sql, (
+            data['course_id'],
+            data['teacher_id'],
+            data['class_id'],
+            data['classroom_id'],
+            data['week_day'],
+            data['section_start'],
+            data['section_end'],
+            data['week_start'],
+            data['week_end'],
+            data['semester'],
+            data['academic_year']
+        ))
+        conn.commit()
+        cursor.close()
+        conn.close()
+        return jsonify({'success': True, 'message': '排课成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/schedules/class/<int:class_id>', methods=['GET'])
+def get_class_schedule(class_id):
+    """获取班级课表"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT s.*, 
+                   c.name as course_name,
+                   t.name as teacher_name,
+                   cr.name as classroom_name
+            FROM schedule s
+            LEFT JOIN course c ON s.course_id = c.id
+            LEFT JOIN teacher t ON s.teacher_id = t.id
+            LEFT JOIN classroom cr ON s.classroom_id = cr.id
+            WHERE s.class_id = %s
+            ORDER BY s.week_day, s.section_start
+        """, (class_id,))
+        schedules = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        
+        # 按星期和节次组织课表
+        schedule_matrix = {}
+        for day in range(1, 8):  # 星期一到星期日
+            schedule_matrix[f'weekday_{day}'] = {}
+        
+        for schedule in schedules:
+            weekday_key = f"weekday_{schedule['week_day']}"
+            for section in range(schedule['section_start'], schedule['section_end'] + 1):
+                section_key = f"section_{section}"
+                schedule_matrix[weekday_key][section_key] = {
+                    'course_name': schedule['course_name'],
+                    'teacher_name': schedule['teacher_name'],
+                    'classroom_name': schedule['classroom_name'],
+                    'id': schedule['id']
+                }
+        
+        return jsonify({'success': True, 'data': schedule_matrix})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/schedules/teacher/<int:teacher_id>', methods=['GET'])
+def get_teacher_schedule(teacher_id):
+    """获取教师课表"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT s.*, 
+                   c.name as course_name,
+                   cl.name as class_name,
+                   cr.name as classroom_name
+            FROM schedule s
+            LEFT JOIN course c ON s.course_id = c.id
+            LEFT JOIN class cl ON s.class_id = cl.id
+            LEFT JOIN classroom cr ON s.classroom_id = cr.id
+            WHERE s.teacher_id = %s
+            ORDER BY s.week_day, s.section_start
+        """, (teacher_id,))
+        schedules = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        
+        # 按星期和节次组织课表
+        schedule_matrix = {}
+        for day in range(1, 8):  # 星期一到星期日
+            schedule_matrix[f'weekday_{day}'] = {}
+        
+        for schedule in schedules:
+            weekday_key = f"weekday_{schedule['week_day']}"
+            for section in range(schedule['section_start'], schedule['section_end'] + 1):
+                section_key = f"section_{section}"
+                schedule_matrix[weekday_key][section_key] = {
+                    'course_name': schedule['course_name'],
+                    'class_name': schedule['class_name'],
+                    'classroom_name': schedule['classroom_name'],
+                    'id': schedule['id']
+                }
+        
+        return jsonify({'success': True, 'data': schedule_matrix})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/schedules/classroom/<int:classroom_id>', methods=['GET'])
+def get_classroom_schedule(classroom_id):
+    """获取教室课表"""
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(pymysql.cursors.DictCursor)
+        cursor.execute("""
+            SELECT s.*, 
+                   c.name as course_name,
+                   t.name as teacher_name,
+                   cl.name as class_name
+            FROM schedule s
+            LEFT JOIN course c ON s.course_id = c.id
+            LEFT JOIN teacher t ON s.teacher_id = t.id
+            LEFT JOIN class cl ON s.class_id = cl.id
+            WHERE s.classroom_id = %s
+            ORDER BY s.week_day, s.section_start
+        """, (classroom_id,))
+        schedules = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        
+        # 按星期和节次组织课表
+        schedule_matrix = {}
+        for day in range(1, 8):  # 星期一到星期日
+            schedule_matrix[f'weekday_{day}'] = {}
+        
+        for schedule in schedules:
+            weekday_key = f"weekday_{schedule['week_day']}"
+            for section in range(schedule['section_start'], schedule['section_end'] + 1):
+                section_key = f"section_{section}"
+                schedule_matrix[weekday_key][section_key] = {
+                    'course_name': schedule['course_name'],
+                    'teacher_name': schedule['teacher_name'],
+                    'class_name': schedule['class_name'],
+                    'id': schedule['id']
+                }
+        
+        return jsonify({'success': True, 'data': schedule_matrix})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)})
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=5000)

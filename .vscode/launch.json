@@ -2,25 +2,28 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "调试当前C文件",
+            "name": "(gdb) Launch",
             "type": "cppdbg",
             "request": "launch",
-            "program": "${fileDirname}\\${fileBasenameNoExtension}.exe",
+            // 这里会自动匹配当前打开文件的同名exe，比如 a.c -> a.exe
+            "program": "${fileDirname}/${fileBasenameNoExtension}.exe",
             "args": [],
             "stopAtEntry": false,
             "cwd": "${fileDirname}",
             "environment": [],
-            "externalConsole": false,
+            "externalConsole": true,  // 设置为 true 会弹出一个黑色的命令行窗口
             "MIMode": "gdb",
-            "miDebuggerPath": "D:/mingw/mingw64/bin/gdb.exe",
+            // 关键点：这里必须指向你电脑里真实的 gdb.exe 路径
+            "miDebuggerPath": "E:\\minigw_win64\\mingw64\\bin\\gdb.exe",
             "setupCommands": [
                 {
-                    "description": "为 gdb 启用整齐打印",
+                    "description": "Enable pretty-printing for gdb",
                     "text": "-enable-pretty-printing",
                     "ignoreFailures": true
                 }
             ],
-            "preLaunchTask": "C/C++: gcc.exe 生成活动文件"
+            "preLaunchTask": "C/C++: gcc.exe build active file",
+            "internalConsoleOptions": "openOnSessionStart"
         }
     ]
 }
